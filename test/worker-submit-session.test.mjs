@@ -6,6 +6,7 @@ import {
   createWorkerSubmitSession,
   snapshotAttempt,
 } from "../src/features/worker/worker-submit-session.ts";
+import { readWorkerLiveReceipt } from "../src/features/worker/worker-live-receipt.ts";
 
 const attempt = {
   clientAttemptId: "11111111-1111-4111-8111-111111111111",
@@ -17,6 +18,32 @@ const attempt = {
     { fieldId: "damaged", value: false },
   ],
 };
+
+test("live receipt validates IDs, pending attempt identity, and task status", () => {
+  const receipt = {
+    submissionId: "submission-1",
+    attemptId: "attempt-1",
+    clientAttemptId: attempt.clientAttemptId,
+    taskId: attempt.taskId,
+    templateVersionId: attempt.templateVersionId,
+    taskStatus: "IN_REVIEW",
+  };
+
+  assert.deepEqual(readWorkerLiveReceipt(receipt, attempt), receipt);
+  assert.throws(
+    () => readWorkerLiveReceipt({ ...receipt, taskId: "different-task" }, attempt),
+    /does not match the pending attempt/,
+  );
+  assert.throws(
+    () => readWorkerLiveReceipt({ ...receipt, taskStatus: "UNKNOWN" }, attempt),
+    /unknown task status/,
+  );
+  assert.throws(
+    () => readWorkerLiveReceipt({ ...receipt, submissionId: " " }, attempt),
+    /missing a submission or attempt ID/,
+  );
+  assert.throws(() => readWorkerLiveReceipt(null, attempt), /Invalid submission receipt/);
+});
 
 test("attempt snapshots keep typed values and do not follow later draft edits", () => {
   const draft = [{ fieldId: "barcode", value: "001234" }];
