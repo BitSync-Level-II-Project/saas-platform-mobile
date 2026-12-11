@@ -1,6 +1,15 @@
 import { openDatabaseSync } from "expo-sqlite";
-import { openPendingStore } from "./worker-pending-store";
+import { openPendingStore, type PendingStore } from "./worker-pending-store";
 
-export function openNativeWorkerPendingStore() {
-  return openPendingStore(openDatabaseSync("worker-live-pending.db"));
+let cachedStore: PendingStore | undefined;
+
+export function openNativeWorkerPendingStore(): PendingStore {
+  if (!cachedStore) {
+    cachedStore = openPendingStore(openDatabaseSync("worker-live-pending.db"));
+  }
+  return cachedStore;
+}
+
+export function getWorkerPendingStore(): PendingStore {
+  return openNativeWorkerPendingStore();
 }
