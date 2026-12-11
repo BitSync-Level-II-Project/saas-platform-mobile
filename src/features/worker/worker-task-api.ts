@@ -69,6 +69,7 @@ function readField(value: unknown): WorkerField {
 
   if (
     type !== "short-text" &&
+    type !== "long-text" &&
     type !== "number" &&
     type !== "yes-no" &&
     type !== "barcode" &&

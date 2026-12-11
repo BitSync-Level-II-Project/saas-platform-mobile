@@ -1,4 +1,3 @@
-import * as Crypto from "expo-crypto";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
 import {
@@ -26,6 +25,17 @@ import {
   type DraftValues,
   type WorkerAnswer,
 } from "./worker-offline-model";
+
+function generateUuidV4(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 type Props = {
   task: LiveWorkerTaskDetail;
@@ -63,7 +73,7 @@ export function LiveWorkerCaptureForm({ task, accessToken }: Props) {
     if (result.errors.length === 0) {
       Keyboard.dismiss();
       setPreview(result.answers);
-      setAttemptId((prev) => prev ?? Crypto.randomUUID());
+      setAttemptId((prev) => prev ?? generateUuidV4());
     }
   }
 
@@ -216,8 +226,16 @@ export function LiveWorkerCaptureForm({ task, accessToken }: Props) {
                     ) : (
                       <TextInput
                         accessibilityLabel={field.label}
-                        style={styles.input}
+                        style={[
+                          styles.input,
+                          field.type === "long-text" && styles.multilineInput,
+                        ]}
                         editable={!disabled}
+                        multiline={field.type === "long-text"}
+                        numberOfLines={field.type === "long-text" ? 3 : 1}
+                        textAlignVertical={
+                          field.type === "long-text" ? "top" : "center"
+                        }
                         value={typeof value === "string" ? value : ""}
                         onChangeText={(text) => updateAnswer(field.id, text)}
                         inputMode={field.type === "number" ? "decimal" : "text"}
@@ -332,6 +350,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     color: "#20223d",
     fontSize: 16,
+  },
+  multilineInput: {
+    minHeight: 96,
   },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   choice: {

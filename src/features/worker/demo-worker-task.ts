@@ -4,7 +4,7 @@ export type WorkerField = {
   id: string;
   label: string;
   required: boolean;
-  type: "short-text" | "number" | "yes-no" | "barcode" | "dropdown";
+  type: "short-text" | "long-text" | "number" | "yes-no" | "barcode" | "dropdown";
   options?: string[];
 };
 

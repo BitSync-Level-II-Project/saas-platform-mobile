@@ -81,7 +81,20 @@ function LiveTaskDetails({
     );
   }
 
-  if (error || !task) {
+  if (error) {
+    return (
+      <View style={styles.content}>
+        <View style={styles.card}>
+          <Text style={styles.title}>Unable to open task</Text>
+          <Text accessibilityRole="alert" style={styles.muted}>
+            {error}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (!task) {
     return <TaskUnavailable />;
   }
 
