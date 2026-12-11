@@ -5,17 +5,25 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useWorkerSession } from "@/features/worker/WorkerSessionProvider";
 
 export default function WorkerLoginScreen() {
-  const { demoEnabled, signIn } = useWorkerSession();
+  const { demoEnabled, liveMode, signIn } = useWorkerSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [invalid, setInvalid] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
 
-  function submit() {
-    const signedIn = signIn(email, password);
+  async function submit() {
+    if (submitting) return;
+    setSubmitting(true);
+    setErrorMessage(null);
+    const result = await signIn(email, password);
+    setSubmitting(false);
     setPassword("");
-    setInvalid(!signedIn);
-    if (signedIn) Keyboard.dismiss();
+    if (!result.ok) {
+      setErrorMessage(result.error);
+      return;
+    }
+    Keyboard.dismiss();
   }
 
   return (
@@ -25,7 +33,7 @@ export default function WorkerLoginScreen() {
           <Text style={styles.brand}>SiteTrace</Text>
           {demoEnabled ? (
             <View style={styles.card}>
-              <Text style={styles.badge}>Demo workspace</Text>
+              <Text style={styles.badge}>{liveMode ? "Live workspace" : "Demo workspace"}</Text>
               <Text accessibilityRole="header" style={styles.title}>Worker sign-in</Text>
               <View style={styles.field}>
                 <Text style={styles.label}>Email</Text>
@@ -37,6 +45,7 @@ export default function WorkerLoginScreen() {
                   inputMode="email"
                   returnKeyType="next"
                   submitBehavior="submit"
+                  editable={!submitting}
                   onSubmitEditing={() => passwordInput.current?.focus()}
                   value={email}
                   onChangeText={setEmail}
@@ -53,15 +62,21 @@ export default function WorkerLoginScreen() {
                   autoComplete="off"
                   secureTextEntry
                   returnKeyType="go"
-                  onSubmitEditing={submit}
+                  editable={!submitting}
+                  onSubmitEditing={() => void submit()}
                   value={password}
                   onChangeText={setPassword}
                   style={styles.input}
                 />
               </View>
-              {invalid && <Text accessibilityRole="alert" style={styles.error}>Email or password is incorrect.</Text>}
-              <Pressable accessibilityRole="button" onPress={submit} style={styles.button}>
-                <Text style={styles.buttonText}>Sign in</Text>
+              {errorMessage && <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text>}
+              <Pressable
+                accessibilityRole="button"
+                disabled={submitting}
+                onPress={() => void submit()}
+                style={[styles.button, submitting && styles.disabled]}
+              >
+                <Text style={styles.buttonText}>{submitting ? "Signing in…" : "Sign in"}</Text>
               </Pressable>
             </View>
           ) : (
@@ -86,5 +101,6 @@ const styles = StyleSheet.create({
   input: { minHeight: 48, paddingHorizontal: 14, borderWidth: 1, borderColor: "#dce1ed", borderRadius: 10, color: "#20223d", fontSize: 16 },
   error: { color: "#b42318" },
   button: { minHeight: 48, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "#4f46e5" },
+  disabled: { opacity: 0.6 },
   buttonText: { color: "#fff", fontSize: 16, fontWeight: "700" },
 });

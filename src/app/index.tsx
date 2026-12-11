@@ -2,9 +2,8 @@ import { Link, router } from "expo-router";
 import { useMemo } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
-import { useWorkerSession } from "@/features/worker/WorkerSessionProvider";
+import { useWorkerSession, type ActiveWorkerSession } from "@/features/worker/WorkerSessionProvider";
 import { listAssignedDemoTasks } from "@/features/worker/demo-worker-task";
-import type { DemoWorkerSession } from "@/features/worker/demo-worker-session";
 import { localRecordLabel, workerIdentity, workerSlotKey } from "@/features/worker/worker-offline-model";
 import { useWorkerRecords } from "@/features/worker/use-worker-records";
 
@@ -13,7 +12,7 @@ export default function MyTasksScreen() {
   return session && <AssignedTasks session={session} signOut={signOut} />;
 }
 
-function AssignedTasks({ session, signOut }: { session: DemoWorkerSession; signOut: () => void }) {
+function AssignedTasks({ session, signOut }: { session: ActiveWorkerSession; signOut: () => void }) {
   const { displayName, workerId } = session;
   const tasks = useMemo(() => listAssignedDemoTasks(workerId), [workerId]);
   const { records, retryLoad } = useWorkerRecords(tasks);
