@@ -46,7 +46,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "check": "tsc --noEmit",
-    "test:worker": "node --test test/worker-submit-session.test.mjs test/worker-offline.test.mjs"
+    "test:worker": "node --test test/worker-submit-session.test.mjs test/worker-offline.test.mjs test/worker-pending.test.mjs test/worker-media.test.mjs"
   },
   "private": true,
   "engines": {
