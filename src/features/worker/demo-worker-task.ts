@@ -1,3 +1,5 @@
+import { DEMO_WORKER_ID } from "./demo-worker-session.ts";
+
 export type WorkerField = {
   id: string;
   label: string;
@@ -29,9 +31,13 @@ export type WorkerTask = {
 const equipmentVersion = "11111111-1111-4111-8111-111111111111";
 const loadingBayVersion = "22222222-2222-4222-8222-222222222222";
 
-export const demoWorkerTasks: WorkerTask[] = [
+type WorkerAssignment = WorkerTask & { readonly assignedWorkerId: string };
+
+// Both legacy SQLite slots belong to this worker. Keep their task and version IDs.
+export const demoWorkerTasks: readonly (WorkerTask & { readonly assignedWorkerId: typeof DEMO_WORKER_ID })[] = [
   {
     id: "equipment-check",
+    assignedWorkerId: DEMO_WORKER_ID,
     code: "TSK-1042",
     title: "Morning equipment check",
     status: "Assigned",
@@ -72,6 +78,7 @@ export const demoWorkerTasks: WorkerTask[] = [
   },
   {
     id: "loading-bay",
+    assignedWorkerId: DEMO_WORKER_ID,
     code: "TSK-1041",
     title: "Loading bay inspection",
     status: "In progress",
@@ -98,6 +105,17 @@ export const demoWorkerTasks: WorkerTask[] = [
   },
 ];
 
-export function findDemoTask(id: string) {
-  return demoWorkerTasks.find((task) => task.id === id);
+export function listAssignedDemoTasks(
+  workerId: string,
+  assignments: readonly WorkerAssignment[] = demoWorkerTasks,
+) {
+  return assignments.filter((task) => task.assignedWorkerId === workerId);
+}
+
+export function findAssignedDemoTask(
+  workerId: string,
+  taskId: string | string[] | undefined,
+  assignments: readonly WorkerAssignment[] = demoWorkerTasks,
+) {
+  return listAssignedDemoTasks(workerId, assignments).find((task) => task.id === taskId);
 }

@@ -1,14 +1,19 @@
 import { useLocalSearchParams } from "expo-router";
 import { Text } from "react-native";
 
+import { TaskUnavailable } from "@/features/worker/TaskUnavailable";
 import WorkerFormScreen from "@/features/worker/WorkerFormScreen";
-import { findDemoTask } from "@/features/worker/demo-worker-task";
+import { useWorkerSession } from "@/features/worker/WorkerSessionProvider";
+import { findAssignedDemoTask } from "@/features/worker/demo-worker-task";
 
 export default function TaskCaptureRoute() {
-  const { taskId } = useLocalSearchParams<{ taskId: string }>();
-  const task = findDemoTask(taskId);
+  const { taskId } = useLocalSearchParams();
+  const { session } = useWorkerSession();
+  if (!session) return null;
 
-  if (!task || task.form.versionId !== task.templateVersionId) {
+  const task = findAssignedDemoTask(session.workerId, taskId);
+  if (!task) return <TaskUnavailable />;
+  if (task.form.versionId !== task.templateVersionId) {
     return <Text style={{ padding: 20 }}>The task form is unavailable.</Text>;
   }
 

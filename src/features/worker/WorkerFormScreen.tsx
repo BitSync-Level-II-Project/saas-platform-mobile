@@ -128,7 +128,7 @@ export default function WorkerFormScreen({ task }: { task: WorkerTask }) {
           <View><Text style={styles.brand}>SiteTrace</Text><Text style={styles.muted}>Worker workspace · Demo</Text></View>
           <View style={styles.card}>
             <Text style={styles.badge}>DEMO TASK · {task.status}</Text>
-            <Text style={styles.title}>{task.title}</Text><Text style={styles.muted}>{task.form.details.name}</Text>
+            <Text style={styles.title}>{task.title}</Text><Text style={styles.muted}>{task.form.details.name} · v{task.form.version}</Text>
           </View>
           {Platform.OS === "web" && <Text style={styles.muted}>Web preview: saved records reset on reload. Use a phone for photo capture.</Text>}
           {read === null ? <Text accessibilityLiveRegion="polite" style={styles.muted}>Loading saved record…</Text>
@@ -183,7 +183,7 @@ export default function WorkerFormScreen({ task }: { task: WorkerTask }) {
                       <Text style={styles.buttonText}>{busy ? "Saving…" : "Save draft"}</Text>
                     </Pressable>
                     <Pressable accessibilityRole="button" disabled={disabled} style={[styles.button, disabled && styles.disabled]} onPress={() => void review()}>
-                      <Text style={styles.buttonText}>Review submission</Text>
+                      <Text style={styles.buttonText}>Review answers</Text>
                     </Pressable>
                     <Pressable accessibilityRole="button" disabled={disabled} style={styles.secondary} onPress={() => setDiscardPrompt(true)}>
                       <Text style={styles.label}>Discard draft</Text>
@@ -203,7 +203,7 @@ export default function WorkerFormScreen({ task }: { task: WorkerTask }) {
                   </View>
                 ) : (
                   <View style={styles.card}>
-                    <Text style={styles.heading}>{slot?.phase === "confirmed-demo" ? "Demo receipt" : slot?.phase === "pending-demo" ? "Pending demo attempt" : "Review submission"}</Text>
+                    <Text accessibilityRole="header" style={styles.heading}>{slot?.phase === "confirmed-demo" ? "Demo receipt" : slot?.phase === "pending-demo" ? "Pending demo attempt" : "Review answers"}</Text>
                     {answers?.length === 0 && <Text style={styles.muted}>No answers entered.</Text>}
                     {answers?.map((answer) => (
                       <View key={answer.fieldId} style={styles.field}>

@@ -4,11 +4,12 @@ import { useColorScheme } from "react-native";
 import { useEffect } from "react";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
+import { useWorkerSession, WorkerSessionProvider } from "@/features/worker/WorkerSessionProvider";
 import { initializeWorkerSQLite } from "@/features/worker/worker-sqlite-bootstrap";
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
+export default function RootLayout() {
   const colorScheme = useColorScheme();
   useEffect(() => {
     void initializeWorkerSQLite();
@@ -17,7 +18,19 @@ export default function TabLayout() {
   return (
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
       <AnimatedSplashOverlay />
-      <Stack screenOptions={{ headerTintColor: "#20223d" }}>
+      <WorkerSessionProvider>
+        <WorkerStack />
+      </WorkerSessionProvider>
+    </ThemeProvider>
+  );
+}
+
+function WorkerStack() {
+  const { session } = useWorkerSession();
+
+  return (
+    <Stack screenOptions={{ headerTintColor: "#20223d" }}>
+      <Stack.Protected guard={session !== null} redirectTo="/login">
         <Stack.Screen name="index" options={{ title: "My tasks" }} />
         <Stack.Screen
           name="tasks/[taskId]/index"
@@ -27,7 +40,11 @@ export default function TabLayout() {
           name="tasks/[taskId]/capture"
           options={{ title: "Complete task" }}
         />
-      </Stack>
-    </ThemeProvider>
+        <Stack.Screen name="explore" />
+      </Stack.Protected>
+      <Stack.Protected guard={session === null} redirectTo="/">
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+      </Stack.Protected>
+    </Stack>
   );
 }

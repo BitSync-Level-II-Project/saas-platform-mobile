@@ -2,20 +2,24 @@ import { Link, useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { findDemoTask } from "@/features/worker/demo-worker-task";
+import { TaskUnavailable } from "@/features/worker/TaskUnavailable";
+import { useWorkerSession } from "@/features/worker/WorkerSessionProvider";
+import { findAssignedDemoTask, type WorkerTask } from "@/features/worker/demo-worker-task";
 import { localRecordLabel, workerIdentity, workerSlotKey } from "@/features/worker/worker-offline-model";
 import { useWorkerRecords } from "@/features/worker/use-worker-records";
 
 export default function TaskDetailsScreen() {
-  const { taskId } = useLocalSearchParams<{ taskId: string }>();
-  const task = findDemoTask(taskId);
-  const tasks = useMemo(() => task ? [task] : [], [task]);
+  const { taskId } = useLocalSearchParams();
+  const { session } = useWorkerSession();
+  if (!session) return null;
+
+  const task = findAssignedDemoTask(session.workerId, taskId);
+  return task ? <TaskDetails task={task} /> : <TaskUnavailable />;
+}
+
+function TaskDetails({ task }: { task: WorkerTask }) {
+  const tasks = useMemo(() => [task], [task]);
   const { records, retryLoad } = useWorkerRecords(tasks);
-
-  if (!task) {
-    return <Text style={styles.missing}>Task not found.</Text>;
-  }
-
   const read = records[workerSlotKey(workerIdentity(task))];
   const phase = read?.kind === "found" ? read.slot.phase : null;
   const actionLabel = phase === "draft" ? "Resume draft" : phase === "pending-demo" ? "Retry demo"
@@ -69,7 +73,6 @@ export default function TaskDetailsScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: "#f6f7fb" },
   content: { padding: 20, paddingBottom: 40, gap: 20 },
-  missing: { padding: 20 },
   title: { fontSize: 24, fontWeight: "700", color: "#20223d" },
   badge: {
     alignSelf: "flex-start",

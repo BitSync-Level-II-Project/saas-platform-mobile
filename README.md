@@ -10,9 +10,9 @@ SiteTrace is a field operations platform for managing warehouses, assigning work
 
 ## What works today
 
-The current build uses demo tasks and form versions supplied by the app. The demo runs without a backend.
+The worker demo uses tasks and form versions supplied by the app. The demo runs without a backend.
 
-- Open a demo task, enter answers, and review the form before simulating a submission.
+- Sign in to the demo workspace, view your assigned tasks, and review your captured answers on the device.
 - Scan a barcode on a supported device or enter the code manually.
 - Capture photo evidence on a supported device. Forms marked as requiring a photo block review until evidence is provided.
 - Resume native drafts after closing the app. Draft records use SQLite-backed storage; saved photographs are copied into the app's local documents directory.
@@ -49,7 +49,7 @@ For native verification, use a [development build](https://docs.expo.dev/develop
 
 | Path | Purpose |
 | --- | --- |
-| [`src/app/`](./src/app) | Expo Router screens, including the demo task list, task detail, and capture routes |
+| [`src/app/`](./src/app) | Expo Router screens for worker sign-in, the assigned task list, task details, and capture |
 | [`src/features/worker/`](./src/features/worker) | Form capture, validation, review, and local attempt workflow |
 | [`src/features/worker/worker-offline-store.native.ts`](./src/features/worker/worker-offline-store.native.ts) | Native SQLite and photo storage |
 | [`src/features/worker/worker-offline-store.ts`](./src/features/worker/worker-offline-store.ts) | In-memory browser preview storage |
@@ -66,7 +66,35 @@ npm run test:worker
 
 On Windows PowerShell, use `npm.cmd` if the PowerShell wrapper is blocked. The [mobile CI workflow](./.github/workflows/ci.yml) runs type checking, lint, and worker tests for changes targeting `main`.
 
-On a physical device, save a partial form with a photo, close and reopen the app, and confirm both are still present. Check that permission denial leaves manual barcode entry usable. Simulate a submission, reopen the app, retry, and confirm that the attempt ID stays the same and the confirmation appears only once. Document these as demo checks until a real API receipt is available.
+### Worker demo on Android (SCRUM-116)
+
+Use a development build with Metro running in development mode. The demo login is disabled in production bundles and when `EXPO_PUBLIC_WORKER_MODE=live`.
+
+From `chore/mobile-foundation` on Windows, connect an Android phone with USB debugging enabled. Accept the phone's debugging prompt and check that `adb devices` reports it as `device`. With the Android SDK configured, run:
+
+```powershell
+npm.cmd ci
+adb devices
+npm.cmd run android
+```
+
+If the matching development build is already installed, run `npm.cmd run start -- --dev-client` and open the project from the development build. Keep Metro reachable when you reopen the app. Use a phone with fresh demo records to see **Start capture**. If a task already has a draft, **Resume draft** opens it.
+
+1. On **Worker sign-in**, check for **Demo workspace**. Enter `kavindu@example.test` with an incorrect password and verify that sign-in stays on screen and shows a generic error. Sign in with the fictional password `WorkerDemo42!`. **My tasks** should greet Kavindu and show **Morning equipment check** as **Assigned** and **Loading bay inspection** as **In progress**.
+2. Open **Morning equipment check** and tap **Start capture**. Confirm **Equipment inspection · v3**. Tap **Review answers** with the required fields empty and check that the form shows validation errors.
+3. Open **Scan barcode**, tap **Allow camera**, deny the permission, and choose **Back to manual entry**. Enter equipment code `DEMO-001`, choose **Good**, enter temperature `28`, and enter note `Stand check`. Tap **Save draft** and wait for **Saved on this device**. Go back to **My tasks** and confirm that **Saved draft** appears alongside **Assigned**.
+4. Force-stop the app without clearing its storage, then reopen it with Metro still running. Sign in again, open **Morning equipment check**, and tap **Resume draft** and **Review answers**. Verify all four values match. Local answer review is the walkthrough's completion point. **Simulate submission** is optional and keeps its result on the device.
+5. Open **Loading bay inspection**, choose **Yes**, and tap **Review answers**. Check that the missing photo blocks review. Tap **Take photo**, grant Camera permission (use Android's app permission settings if needed), and tap **Capture photo**, then **Save draft**. Force-stop and reopen again, then sign in and resume the loading bay draft. Confirm the photo and **Yes** survive and **Review answers** opens.
+6. Return to **My tasks**, tap **Sign out**, and press Android Back. Verify that protected content does not reappear. Open the capture link below while signed out and confirm the sign-in screen appears. Sign in and run the second link. Confirm **Task unavailable** offers **Back to My tasks** and displays no form or saved record.
+
+```powershell
+adb shell am force-stop com.anonymous.saasplatformmobile
+# Reopen from the launcher for the restart checks.
+adb shell am start -W -a android.intent.action.VIEW -d "saasplatformmobile:///tasks/equipment-check/capture" -p com.anonymous.saasplatformmobile
+adb shell am start -W -a android.intent.action.VIEW -d "saasplatformmobile:///tasks/unassigned-check/capture" -p com.anonymous.saasplatformmobile
+```
+
+Record the phone model, date, build revision, and observed results. Capture the journey from sign-in through reopened draft review.
 
 ## Contribute
 
