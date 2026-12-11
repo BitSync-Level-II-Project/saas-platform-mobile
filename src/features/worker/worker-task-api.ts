@@ -36,14 +36,28 @@ function readStatus(value: unknown): WorkerTaskStatus {
   throw new Error("Unknown task status.");
 }
 
+function readSite(row: JsonObject): string {
+  const site = row.site;
+  if (typeof site === "string" && site.trim()) {
+    return site;
+  }
+  const warehouse = row.warehouse;
+  if (typeof warehouse === "string" && warehouse.trim()) {
+    return warehouse;
+  }
+  throw new Error("Invalid worker API field: site.");
+}
+
 function readTaskSummary(value: unknown) {
   const row = readObject(value);
+  const site = readSite(row);
   return {
     id: readText(row, "id"),
     code: readText(row, "code"),
     title: readText(row, "title"),
     status: readStatus(row.status),
-    warehouse: readText(row, "warehouse"),
+    site,
+    warehouse: site,
     location: readText(row, "location"),
     dueDate: readText(row, "dueDate"),
   };
