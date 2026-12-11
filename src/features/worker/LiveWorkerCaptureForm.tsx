@@ -22,9 +22,12 @@ import {
 } from "./worker-live-api";
 import {
   validateWorkerDraft,
+  type AttemptPayload,
   type DraftValues,
   type WorkerAnswer,
 } from "./worker-offline-model";
+import { getWorkerPendingStore } from "./worker-pending";
+import { sendAndConfirmLiveAttempt } from "./worker-pending-store";
 
 function generateUuidV4(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -40,13 +43,53 @@ function generateUuidV4(): string {
 type Props = {
   task: LiveWorkerTaskDetail;
   accessToken: string;
+  organizationId: string;
+  workerId: string;
 };
 
-export function LiveWorkerCaptureForm({ task, accessToken }: Props) {
+function readInitialPending(
+  organizationId: string,
+  workerId: string,
+  taskId: string,
+  templateVersionId: string,
+): AttemptPayload | null {
+  try {
+    const body = getWorkerPendingStore().read(
+      { organizationId, workerId },
+      taskId,
+      templateVersionId,
+    );
+    return body ? (JSON.parse(body) as AttemptPayload) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function LiveWorkerCaptureForm({
+  task,
+  accessToken,
+  organizationId,
+  workerId,
+}: Props) {
+  const [initialPending] = useState(() =>
+    readInitialPending(
+      organizationId,
+      workerId,
+      task.id,
+      task.templateVersionId,
+    ),
+  );
   const [draft, setDraft] = useState<DraftValues>({});
   const [errors, setErrors] = useState<string[]>([]);
-  const [preview, setPreview] = useState<readonly WorkerAnswer[] | null>(null);
-  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<readonly WorkerAnswer[] | null>(
+    () => initialPending?.answers ?? null,
+  );
+  const [attemptId, setAttemptId] = useState<string | null>(
+    () => initialPending?.clientAttemptId ?? null,
+  );
+  const [hasSavedPending, setHasSavedPending] = useState(
+    () => initialPending !== null,
+  );
   const [receipt, setReceipt] = useState<LiveSubmissionReceipt | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [cameraOwner, setCameraOwner] = useState<string | null>(null);
@@ -55,7 +98,8 @@ export function LiveWorkerCaptureForm({ task, accessToken }: Props) {
   const disabled = submitting || cameraOwner !== null || receipt !== null;
 
   function updateAnswer(fieldId: string, value: string | boolean) {
-    if (disabled) return;
+    if (submitting || receipt !== null || hasSavedPending) return;
+    if (cameraOwner !== null && cameraOwner !== fieldId) return;
     setDraft((current) => ({ ...current, [fieldId]: value }));
     setErrors([]);
     setPreview(null);
@@ -84,18 +128,31 @@ export function LiveWorkerCaptureForm({ task, accessToken }: Props) {
     setErrors([]);
 
     try {
-      const confirmed = await submitLiveWorkerAttempt(accessToken, {
+      const store = getWorkerPendingStore();
+      const scope = { organizationId, workerId };
+      const attempt: AttemptPayload = {
         taskId: task.id,
         templateVersionId: task.templateVersionId,
         clientAttemptId: attemptId,
         answers: preview,
+      };
+      // Lock editing once persisted so retries always reuse the saved attempt ID.
+      store.save(scope, attempt);
+      setHasSavedPending(true);
+
+      const confirmed = await sendAndConfirmLiveAttempt({
+        store,
+        scope,
+        attempt,
+        send: (payload) => submitLiveWorkerAttempt(accessToken, payload),
       });
+      setHasSavedPending(false);
       setReceipt(confirmed);
     } catch (error) {
       setErrors([
         error instanceof Error
           ? error.message
-          : "Submission failed. Your answers are preserved — try again.",
+          : "Submission failed. Your answers are saved — tap Retry submit to try again.",
       ]);
     } finally {
       submitLock.current = false;
@@ -263,8 +320,14 @@ export function LiveWorkerCaptureForm({ task, accessToken }: Props) {
           ) : (
             <View style={styles.card}>
               <Text accessibilityRole="header" style={styles.heading}>
-                Review answers
+                {hasSavedPending ? "Pending submission" : "Review answers"}
               </Text>
+              {hasSavedPending && (
+                <Text style={styles.muted}>
+                  Saved on this device. Retry sends the same attempt ID (
+                  {attemptId}).
+                </Text>
+              )}
               {preview.length === 0 && (
                 <Text style={styles.muted}>No answers entered.</Text>
               )}
@@ -291,21 +354,27 @@ export function LiveWorkerCaptureForm({ task, accessToken }: Props) {
                 onPress={() => void handleSubmit()}
               >
                 <Text style={styles.buttonText}>
-                  {submitting ? "Submitting…" : "Submit form"}
+                  {submitting
+                    ? "Submitting…"
+                    : hasSavedPending
+                      ? "Retry submit"
+                      : "Submit form"}
                 </Text>
               </Pressable>
 
-              <Pressable
-                accessibilityRole="button"
-                disabled={submitting}
-                style={styles.secondary}
-                onPress={() => {
-                  setPreview(null);
-                  setErrors([]);
-                }}
-              >
-                <Text style={styles.label}>Edit answers</Text>
-              </Pressable>
+              {!hasSavedPending && (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={submitting}
+                  style={styles.secondary}
+                  onPress={() => {
+                    setPreview(null);
+                    setErrors([]);
+                  }}
+                >
+                  <Text style={styles.label}>Edit answers</Text>
+                </Pressable>
+              )}
             </View>
           )}
         </ScrollView>

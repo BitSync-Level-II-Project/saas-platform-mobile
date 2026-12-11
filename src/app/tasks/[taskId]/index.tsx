@@ -13,6 +13,7 @@ import {
   fetchLiveWorkerTaskDetail,
   type LiveWorkerTaskDetail,
 } from "@/features/worker/worker-live-api";
+import { getWorkerPendingStore } from "@/features/worker/worker-pending";
 import {
   localRecordLabel,
   workerIdentity,
@@ -27,7 +28,14 @@ export default function TaskDetailsScreen() {
   const id = Array.isArray(taskId) ? taskId[0] : taskId;
   if (session.isLive && session.accessToken) {
     if (!id) return <TaskUnavailable />;
-    return <LiveTaskDetails taskId={id} accessToken={session.accessToken} />;
+    return (
+      <LiveTaskDetails
+        taskId={id}
+        accessToken={session.accessToken}
+        organizationId={session.organizationId}
+        workerId={session.workerId}
+      />
+    );
   }
 
   const task = findAssignedDemoTask(session.workerId, taskId);
@@ -37,9 +45,13 @@ export default function TaskDetailsScreen() {
 function LiveTaskDetails({
   taskId,
   accessToken,
+  organizationId,
+  workerId,
 }: {
   taskId: string;
   accessToken: string;
+  organizationId: string;
+  workerId: string;
 }) {
   const [task, setTask] = useState<LiveWorkerTaskDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -98,8 +110,20 @@ function LiveTaskDetails({
     return <TaskUnavailable />;
   }
 
+  let hasPending = false;
+  try {
+    hasPending = Boolean(
+      getWorkerPendingStore().read(
+        { organizationId, workerId },
+        task.id,
+        task.templateVersionId,
+      ),
+    );
+  } catch {
+    hasPending = false;
+  }
   const canCapture =
-    task.status === "ASSIGNED" || task.status === "IN_PROGRESS";
+    hasPending || task.status === "ASSIGNED" || task.status === "IN_PROGRESS";
 
   const details = [
     ["Site / location", `${task.site} · ${task.location}`],
@@ -138,7 +162,9 @@ function LiveTaskDetails({
           asChild
         >
           <Pressable style={styles.button}>
-            <Text style={styles.buttonText}>Start capture</Text>
+            <Text style={styles.buttonText}>
+              {hasPending ? "Retry pending submission" : "Start capture"}
+            </Text>
           </Pressable>
         </Link>
       ) : (

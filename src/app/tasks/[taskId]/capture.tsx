@@ -20,7 +20,14 @@ export default function TaskCaptureRoute() {
   const id = Array.isArray(taskId) ? taskId[0] : taskId;
   if (session.isLive && session.accessToken) {
     if (!id) return <TaskUnavailable />;
-    return <LiveCaptureLoader taskId={id} accessToken={session.accessToken} />;
+    return (
+      <LiveCaptureLoader
+        taskId={id}
+        accessToken={session.accessToken}
+        organizationId={session.organizationId}
+        workerId={session.workerId}
+      />
+    );
   }
 
   const task = findAssignedDemoTask(session.workerId, taskId);
@@ -40,9 +47,13 @@ export default function TaskCaptureRoute() {
 function LiveCaptureLoader({
   taskId,
   accessToken,
+  organizationId,
+  workerId,
 }: {
   taskId: string;
   accessToken: string;
+  organizationId: string;
+  workerId: string;
 }) {
   const [task, setTask] = useState<LiveWorkerTaskDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -95,6 +106,8 @@ function LiveCaptureLoader({
       key={JSON.stringify([task.id, task.templateVersionId])}
       task={task}
       accessToken={accessToken}
+      organizationId={organizationId}
+      workerId={workerId}
     />
   );
 }

@@ -7,6 +7,7 @@ const mode = { development: __DEV__, workerMode: process.env.EXPO_PUBLIC_WORKER_
 
 export type ActiveWorkerSession = Readonly<{
   workerId: string;
+  organizationId: string;
   displayName: string;
   accessToken: string | null;
   isLive: boolean;
@@ -35,6 +36,7 @@ export function WorkerSessionProvider({ children }: { children: ReactNode }) {
         const live = await loginLiveWorker(email, password);
         setSession({
           workerId: live.workerId,
+          organizationId: live.organizationId,
           displayName: live.displayName,
           accessToken: live.accessToken,
           isLive: true,
@@ -57,6 +59,7 @@ export function WorkerSessionProvider({ children }: { children: ReactNode }) {
     }
     setSession({
       workerId: next.workerId,
+      organizationId: "demo-org",
       displayName: next.displayName,
       accessToken: null,
       isLive: false,

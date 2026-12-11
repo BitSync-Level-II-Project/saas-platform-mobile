@@ -1,4 +1,8 @@
 import type { WorkerField } from "./demo-worker-task";
+import {
+  readWorkerLiveReceipt,
+  type WorkerLiveReceipt,
+} from "./worker-live-receipt";
 import type { WorkerAnswer } from "./worker-offline-model";
 import { createWorkerTaskApi, type WorkerTaskStatus } from "./worker-task-api";
 
@@ -35,14 +39,7 @@ export type LiveWorkerTaskDetail = {
   };
 };
 
-export type LiveSubmissionReceipt = {
-  submissionId: string;
-  attemptId: string;
-  clientAttemptId: string;
-  taskId: string;
-  templateVersionId: string;
-  taskStatus: WorkerTaskStatus;
-};
+export type LiveSubmissionReceipt = WorkerLiveReceipt;
 
 const STATUS_LABELS: Record<WorkerTaskStatus, string> = {
   ASSIGNED: "Assigned",
@@ -133,19 +130,22 @@ export async function loginLiveWorker(email: string, password: string) {
   }
   const data = payload as {
     accessToken?: unknown;
-    user?: { id?: unknown; name?: unknown };
+    user?: { id?: unknown; name?: unknown; organizationId?: unknown };
   };
   if (
     typeof data.accessToken !== "string" ||
     !data.accessToken ||
     typeof data.user?.id !== "string" ||
-    !data.user.id
+    !data.user.id ||
+    typeof data.user?.organizationId !== "string" ||
+    !data.user.organizationId
   ) {
     throw new Error("Invalid login response.");
   }
 
   return {
     workerId: data.user.id,
+    organizationId: data.user.organizationId,
     displayName:
       typeof data.user.name === "string" && data.user.name.trim()
         ? data.user.name
@@ -221,20 +221,5 @@ export async function submitLiveWorkerAttempt(
     body: payload,
   });
 
-  if (!response || typeof response !== "object") {
-    throw new Error("Invalid submission receipt.");
-  }
-  const receipt = response as Partial<LiveSubmissionReceipt>;
-  if (
-    typeof receipt.submissionId !== "string" ||
-    typeof receipt.attemptId !== "string" ||
-    typeof receipt.clientAttemptId !== "string" ||
-    typeof receipt.taskId !== "string" ||
-    typeof receipt.templateVersionId !== "string" ||
-    typeof receipt.taskStatus !== "string"
-  ) {
-    throw new Error("Incomplete submission receipt.");
-  }
-
-  return receipt as LiveSubmissionReceipt;
+  return readWorkerLiveReceipt(response, payload);
 }

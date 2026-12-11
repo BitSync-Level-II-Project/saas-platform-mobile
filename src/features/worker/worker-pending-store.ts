@@ -1,11 +1,16 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import {
+  readWorkerLiveReceipt,
+  type WorkerLiveReceipt,
+} from "./worker-live-receipt.ts";
+import {
   snapshotAttempt,
   type AttemptPayload,
 } from "./worker-offline-model.ts";
 
 type Database = Pick<SQLiteDatabase, "execSync" | "runSync" | "getFirstSync">;
-type Scope = { organizationId: string; workerId: string };
+export type PendingScope = { organizationId: string; workerId: string };
+export type PendingStore = ReturnType<typeof openPendingStore>;
 
 export function openPendingStore(db: Database) {
   db.execSync(`CREATE TABLE IF NOT EXISTS worker_pending_v1 (
@@ -14,14 +19,14 @@ export function openPendingStore(db: Database) {
     PRIMARY KEY (org, worker, task, version)
   )`);
 
-  function key(scope: Scope, task: string, version: string) {
+  function key(scope: PendingScope, task: string, version: string) {
     const parts = [scope.organizationId, scope.workerId, task, version];
     if (parts.some((part) => !part?.trim()))
       throw new Error("Missing worker context");
     return parts;
   }
 
-  function read(scope: Scope, task: string, version: string) {
+  function read(scope: PendingScope, task: string, version: string) {
     const row = db.getFirstSync<{ body: string }>(
       "SELECT body FROM worker_pending_v1 WHERE org=? AND worker=? AND task=? AND version=?",
       ...key(scope, task, version),
@@ -29,7 +34,7 @@ export function openPendingStore(db: Database) {
     return row?.body ?? null;
   }
 
-  function save(scope: Scope, attempt: AttemptPayload) {
+  function save(scope: PendingScope, attempt: AttemptPayload) {
     const { taskId, templateVersionId } = attempt;
     const body = JSON.stringify(snapshotAttempt(attempt));
     db.runSync(
@@ -43,5 +48,30 @@ export function openPendingStore(db: Database) {
     return saved;
   }
 
-  return { read, save };
+  function remove(scope: PendingScope, task: string, version: string) {
+    db.runSync(
+      "DELETE FROM worker_pending_v1 WHERE org=? AND worker=? AND task=? AND version=?",
+      ...key(scope, task, version),
+    );
+  }
+
+  return { read, save, remove };
+}
+
+export async function sendAndConfirmLiveAttempt(params: {
+  store: Pick<PendingStore, "read" | "save" | "remove">;
+  scope: PendingScope;
+  attempt: AttemptPayload;
+  send: (payload: AttemptPayload) => Promise<unknown>;
+}): Promise<WorkerLiveReceipt> {
+  const savedBody = params.store.save(params.scope, params.attempt);
+  const pendingPayload = JSON.parse(savedBody) as AttemptPayload;
+  const rawReceipt = await params.send(pendingPayload);
+  const receipt = readWorkerLiveReceipt(rawReceipt, pendingPayload);
+  params.store.remove(
+    params.scope,
+    pendingPayload.taskId,
+    pendingPayload.templateVersionId,
+  );
+  return receipt;
 }
