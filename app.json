@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "saas-platform-mobile",
+    "name": "SiteTrace Worker",
     "slug": "saas-platform-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -45,7 +45,8 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
-      "expo-sqlite"
+      "expo-sqlite",
+      "./plugins/withWorkerAndroid"
     ],
     "experiments": {
       "typedRoutes": true,

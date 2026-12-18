@@ -2,6 +2,12 @@ import { Directory, File, Paths } from "expo-file-system";
 import { openDatabaseAsync, type SQLiteDatabase } from "expo-sqlite";
 import Storage from "expo-sqlite/kv-store";
 import { mediaQueueSql } from "./worker-media.schema";
+import {
+  createWorkerOfflineStore,
+  isEvidenceBasename,
+  type LocalEvidence,
+  type WorkerOfflineStore,
+} from "./worker-offline-model";
 
 function randomUUID(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -13,13 +19,6 @@ function randomUUID(): string {
     return v.toString(16);
   });
 }
-
-import {
-  createWorkerOfflineStore,
-  isEvidenceBasename,
-  type LocalEvidence,
-  type WorkerOfflineStore,
-} from "./worker-offline-model";
 
 let mediaQueueReady: Promise<void> | undefined;
 let mediaQueueDatabase: SQLiteDatabase | undefined;

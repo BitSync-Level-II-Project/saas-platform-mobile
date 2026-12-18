@@ -1,5 +1,5 @@
 import { Link, router, useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import {
@@ -45,36 +45,41 @@ function LiveAssignedTasks({
   const [tasks, setTasks] = useState<LiveWorkerTaskSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [refreshTick, setRefreshTick] = useState(0);
+  const request = useRef<AbortController | null>(null);
+
+  const refresh = useCallback(() => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setError(null);
+
+    fetchLiveWorkerTasks(accessToken, controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) {
+          setTasks(items);
+          setError(null);
+          setLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setTasks([]);
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Could not load assigned tasks.",
+          );
+          setLoading(false);
+        }
+      });
+  }, [accessToken]);
 
   useFocusEffect(
     useCallback(() => {
-      const controller = new AbortController();
-      setLoading(true);
-      setError(null);
-
-      fetchLiveWorkerTasks(accessToken, controller.signal)
-        .then((items) => {
-          if (!controller.signal.aborted) {
-            setTasks(items);
-            setError(null);
-            setLoading(false);
-          }
-        })
-        .catch((err: unknown) => {
-          if (!controller.signal.aborted) {
-            setTasks([]);
-            setError(
-              err instanceof Error
-                ? err.message
-                : "Could not load assigned tasks.",
-            );
-            setLoading(false);
-          }
-        });
-
-      return () => controller.abort();
-    }, [accessToken, refreshTick]),
+      refresh();
+      return () => request.current?.abort();
+    }, [refresh]),
   );
 
   function handleSignOut() {
@@ -102,7 +107,7 @@ function LiveAssignedTasks({
         <View style={{ flexDirection: "row", gap: 16 }}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => setRefreshTick((n) => n + 1)}
+            onPress={refresh}
             style={{ minHeight: 48, justifyContent: "center" }}
           >
             <Text style={{ color: "#4f46e5", fontWeight: "700" }}>Refresh</Text>
@@ -140,7 +145,7 @@ function LiveAssignedTasks({
           </Text>
           <Pressable
             accessibilityRole="button"
-            onPress={() => setRefreshTick((n) => n + 1)}
+            onPress={refresh}
             style={{ minHeight: 44, justifyContent: "center" }}
           >
             <Text style={{ color: "#4f46e5", fontWeight: "700" }}>Retry</Text>

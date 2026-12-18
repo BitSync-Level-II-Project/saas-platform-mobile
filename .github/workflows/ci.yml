@@ -2,7 +2,7 @@ name: CI
 
 "on":
   pull_request:
-    branches: [main]
+    branches: [main, chore/mobile-foundation]
   push:
     branches: [main]
 
@@ -42,3 +42,29 @@ jobs:
       - name: Worker offline tests
         if: github.event.repository.name == 'saas-platform-mobile'
         run: npm run test:worker
+
+
+  worker-android:
+    if: github.event_name == 'pull_request'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android build tools
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006"
+      - run: npm ci --include=dev
+      - name: Compile the standalone worker demo
+        run: npm run apk:demo -- --extra-params "-PreactNativeArchitectures=arm64-v8a"
+        env:
+          NODE_ENV: production
+      - name: Check the APK includes its JavaScript bundle
+        run: unzip -Z1 android/app/build/outputs/apk/demo/app-demo.apk | grep -Fx 'assets/index.android.bundle'

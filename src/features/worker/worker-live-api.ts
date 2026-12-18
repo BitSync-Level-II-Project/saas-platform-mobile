@@ -3,6 +3,8 @@ import {
   readWorkerLiveReceipt,
   type WorkerLiveReceipt,
 } from "./worker-live-receipt";
+import { applicationId } from "expo-application";
+import { workerApiUrl } from "./demo-worker-session";
 import type { WorkerAnswer } from "./worker-offline-model";
 import { createWorkerTaskApi, type WorkerTaskStatus } from "./worker-task-api";
 
@@ -49,10 +51,7 @@ const STATUS_LABELS: Record<WorkerTaskStatus, string> = {
 };
 
 export function getLiveApiBaseUrl(): string | null {
-  const raw = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (!raw) return null;
-  const trimmed = raw.replace(/\/+$/, "");
-  return trimmed.endsWith("/api/v1") ? trimmed : `${trimmed}/api/v1`;
+  return workerApiUrl(applicationId, process.env.EXPO_PUBLIC_API_URL);
 }
 
 function getErrorMessage(payload: unknown, fallback: string): string {

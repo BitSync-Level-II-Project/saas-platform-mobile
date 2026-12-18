@@ -1,12 +1,12 @@
 # SiteTrace Mobile
 
-SiteTrace is a field operations platform for managing warehouses, assigning work, collecting structured data, and reviewing results. This repository contains the worker app built with Expo, Expo Router, React Native, and TypeScript. It is designed to use the same SiteTrace API as the web workspace.
+SiteTrace is a field operations platform for managing warehouses, assigning work, collecting structured data, and reviewing results. The worker app uses React Native Community CLI for Android builds. Expo SDK 58 supplies Router, Metro integration, camera, SQLite and file storage. It is designed to use the same SiteTrace API as the web workspace.
 
 | Repository | Role | Integration branch |
 | --- | --- | --- |
 | [SiteTrace Web](https://github.com/BitSync-Level-II-Project/saas-platform-web) | Browser workspace for managers and supervisors | `chore/web-foundation` |
 | [SiteTrace API](https://github.com/BitSync-Level-II-Project/saas-platform-api) | Shared backend and PostgreSQL database | `chore/api-foundation` |
-| [SiteTrace Mobile](https://github.com/BitSync-Level-II-Project/saas-platform-mobile) | Worker task and form capture app | `main` |
+| [SiteTrace Mobile](https://github.com/BitSync-Level-II-Project/saas-platform-mobile) | Worker task and form capture app | `chore/mobile-foundation` |
 
 ## What works today
 
@@ -18,32 +18,36 @@ The worker demo uses tasks and form versions supplied by the app. The demo runs 
 - Resume native drafts after closing the app. Draft records use SQLite-backed storage; saved photographs are copied into the app's local documents directory.
 - Retry a simulated submission with the same attempt ID and payload, and display its local confirmation.
 
-Demo confirmations stay on the device. Authenticated task retrieval, live submissions, server receipts, photo upload, and synchronization across devices are not available in this build. The [worker mobile API contract](https://github.com/BitSync-Level-II-Project/saas-platform-api/blob/chore/api-foundation/docs/worker-mobile-api-contract.md) describes the planned integration.
+Demo confirmations stay on the device. The regular app supports API login, assigned tasks and live submission with a saved pending request. A saved request does not make live login or the live task list available offline. Check [the API contract](https://github.com/BitSync-Level-II-Project/saas-platform-api/blob/chore/api-foundation/docs/worker-mobile-api-contract.md) before changing this flow.
 
-## Run locally
+## Standalone Android demo (SCRUM-125)
 
-**Prerequisites:** Git, Node.js 24 (see [`.nvmrc`](./.nvmrc)), npm, and a supported client for the project's Expo SDK. The repository uses Expo SDK 58.
+Use Node 24, JDK 17, Android SDK Platform 37 and Build Tools 37.0.0. Install the Android NDK 27.1.12297006 and CMake if Android Studio prompts. Connect one authorized USB debugging phone. Keep the computer online during the first build.
 
-```bash
-git clone https://github.com/BitSync-Level-II-Project/saas-platform-mobile.git
-cd saas-platform-mobile
-npm ci
+```powershell
+npm.cmd ci
+adb devices
+npm.cmd run android:demo
 ```
 
-Choose a way to run the app:
+The demo command builds for the connected device's CPU. Use `npm.cmd run apk:demo` for a standalone APK covering all configured architectures. On Windows, Gradle keeps CMake staging files under `GRADLE_USER_HOME/cxx` to avoid Ninja's path length limit.
 
-| Target | Command | What to expect |
-| --- | --- | --- |
-| Installed development build | `npm run start -- --dev-client` | Start Metro, then open the project from the development build on your device or emulator. |
-| Android from source | `npm run android` | Build and run the native app with the Android SDK and a configured emulator or connected device. |
-| iOS from source | `npm run ios` | Build and run on macOS with Xcode installed. |
-| Browser preview | `npm run web` | Inspect screens and manual barcode entry. Storage is in memory; use a native device to verify persistence, scanning, and photo capture. |
+Open **SiteTrace Worker Demo**. This internal app has its own ID, `com.anonymous.saasplatformmobile.demo`. It ignores the live API setting and uses sample data. It can run with USB disconnected, Metro stopped and airplane mode on. Existing Expo Go, development and regular installs keep their own data. Start a new sample draft here. Never clear an older app to test migration.
 
-For native verification, use a [development build](https://docs.expo.dev/develop/development-builds/use-development-builds/) that matches the project. Rebuild it when native dependencies or config plugins change. Use the project's [Expo SDK documentation](https://docs.expo.dev/versions/v58.0.0/) and [`AGENTS.md`](./AGENTS.md) before changing native features.
+| Task | Command |
+| --- | --- |
+| Build the demo APK without a phone | `npm run apk:demo` |
+| Install that APK manually | `adb install -r android/app/build/outputs/apk/demo/app-demo.apk` |
+| Develop with hot reload | `npm start` in one terminal, then `npm run android` in another |
+| Build the regular APK for live API tests | `npm run apk:release` |
+| iOS development on macOS | `npm run ios` |
+| Browser preview with temporary in-memory storage | `npm run web` |
 
-### API configuration for future integration
+For a regular live APK, set `$env:EXPO_PUBLIC_API_URL = 'https://YOUR-API-HOST/api/v1'` in PowerShell using a real reachable HTTPS host before building. Rebuild after changing it. Install `android/app/build/outputs/apk/release/app-release.apk` on the test device. Sign in with a test account and check a text-only assignment and receipt against the API. The ordinary release disables the fixture login. Without the URL, sign-in is unavailable. Never put secrets into EXPO_PUBLIC variables. The HTTP emulator address in .env.example is for local development.
 
-[`.env.example`](./.env.example) reserves `EXPO_PUBLIC_API_URL`. It is not required by the current demo and setting it does not activate live submissions. The example uses `http://10.0.2.2:3000/api/v1` for the Android Studio emulator. When testing the future integration on a physical phone, use a development API address reachable from that phone instead of the phone's `localhost`. Treat `EXPO_PUBLIC_*` values as public configuration.
+Both APKs are for internal testing and use Android's local debug signing key. Keep that key on the same PC for updates. If Android reports a signature mismatch, preserve the installed app and recover the original signing key. Distribution signing is separate.
+
+Android native files are tracked. The Expo config plugin in `plugins/withWorkerAndroid.js` generates the demo build type and label. Run `npx expo prebuild --platform android --no-install` only when updating native configuration in a clean working tree. Review generated changes. Keep signing keys and local SDK paths outside version control. iOS keeps the existing Expo workflow.
 
 ## Project layout
 
@@ -64,41 +68,31 @@ npm run lint
 npm run test:worker
 ```
 
-On Windows PowerShell, use `npm.cmd` if the PowerShell wrapper is blocked. The [mobile CI workflow](./.github/workflows/ci.yml) runs type checking, lint, and worker tests for changes targeting `main`.
+On Windows PowerShell, use `npm.cmd` if the PowerShell wrapper is blocked. The [mobile CI workflow](./.github/workflows/ci.yml) runs type checking, lint, and worker tests for PRs into `chore/mobile-foundation` or `main`, then checks that the demo APK contains its JavaScript bundle.
 
 ### Worker demo on Android (SCRUM-116)
 
-Use a development build with Metro running in development mode. The demo login is disabled in production bundles and when `EXPO_PUBLIC_WORKER_MODE=live`.
-
-From `chore/mobile-foundation` on Windows, connect an Android phone with USB debugging enabled. Accept the phone's debugging prompt and check that `adb devices` reports it as `device`. With the Android SDK configured, run:
-
-```powershell
-npm.cmd ci
-adb devices
-npm.cmd run android
-```
-
-If the matching development build is already installed, run `npm.cmd run start -- --dev-client` and open the project from the development build. Keep Metro reachable when you reopen the app. Use a phone with fresh demo records to see **Start capture**. If a task already has a draft, **Resume draft** opens it.
+Start the installed demo in airplane mode. Keep Metro stopped for this entire test. Sign in again after force-stop. The session is in memory, while the draft is saved in SQLite.
 
 1. On **Worker sign-in**, check for **Demo workspace**. Enter `kavindu@example.test` with an incorrect password and verify that sign-in stays on screen and shows a generic error. Sign in with the fictional password `WorkerDemo42!`. **My tasks** should greet Kavindu and show **Morning equipment check** as **Assigned** and **Loading bay inspection** as **In progress**.
 2. Open **Morning equipment check** and tap **Start capture**. Confirm **Equipment inspection · v3**. Tap **Review answers** with the required fields empty and check that the form shows validation errors.
 3. Open **Scan barcode**, tap **Allow camera**, deny the permission, and choose **Back to manual entry**. Enter equipment code `DEMO-001`, choose **Good**, enter temperature `28`, and enter note `Stand check`. Tap **Save draft** and wait for **Saved on this device**. Go back to **My tasks** and confirm that **Saved draft** appears alongside **Assigned**.
-4. Force-stop the app without clearing its storage, then reopen it with Metro still running. Sign in again, open **Morning equipment check**, and tap **Resume draft** and **Review answers**. Verify all four values match. Local answer review is the walkthrough's completion point. **Simulate submission** is optional and keeps its result on the device.
+4. Force-stop the app without clearing its storage, then reopen it in airplane mode. Sign in again, open **Morning equipment check**, and tap **Resume draft** and **Review answers**. Verify all four values match. Local answer review is the walkthrough's completion point. **Simulate submission** is optional and keeps its result on the device.
 5. Open **Loading bay inspection**, choose **Yes**, and tap **Review answers**. Check that the missing photo blocks review. Tap **Take photo**, grant Camera permission (use Android's app permission settings if needed), and tap **Capture photo**, then **Save draft**. Force-stop and reopen again, then sign in and resume the loading bay draft. Confirm the photo and **Yes** survive and **Review answers** opens.
 6. Return to **My tasks**, tap **Sign out**, and press Android Back. Verify that protected content does not reappear. Open the capture link below while signed out and confirm the sign-in screen appears. Sign in and run the second link. Confirm **Task unavailable** offers **Back to My tasks** and displays no form or saved record.
 
 ```powershell
-adb shell am force-stop com.anonymous.saasplatformmobile
+adb shell am force-stop com.anonymous.saasplatformmobile.demo
 # Reopen from the launcher for the restart checks.
-adb shell am start -W -a android.intent.action.VIEW -d "saasplatformmobile:///tasks/equipment-check/capture" -p com.anonymous.saasplatformmobile
-adb shell am start -W -a android.intent.action.VIEW -d "saasplatformmobile:///tasks/unassigned-check/capture" -p com.anonymous.saasplatformmobile
+adb shell am start -W -a android.intent.action.VIEW -d "saasplatformmobile:///tasks/equipment-check/capture" -p com.anonymous.saasplatformmobile.demo
+adb shell am start -W -a android.intent.action.VIEW -d "saasplatformmobile:///tasks/unassigned-check/capture" -p com.anonymous.saasplatformmobile.demo
 ```
 
 Record the phone model, date, build revision, and observed results. Capture the journey from sign-in through reopened draft review.
 
 ## Contribute
 
-Use the existing mobile branch for your work (for example, `chore/mobile-foundation`) and open reviewed PRs against `main`. Link the Jira issue, document automated checks, and record the device or emulator used. Distinguish demo or fixture results from results verified against the shared API.
+Branch from `chore/mobile-foundation` and open the worker PR against that branch. Review promotion to `main` separately. Link the Jira issue, document automated checks, and record the device or emulator used. Distinguish demo or fixture results from results verified against the shared API.
 
 - [BitSync Jira board](https://gunasekarapdvp.atlassian.net/jira/software/projects/SCRUM/boards/1)
 - [Repository license](./LICENSE)
