@@ -66,7 +66,7 @@ jobs:
             sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
           fi
           test -x "$sdkmanager" || { echo "::error::Android SDK manager not found"; exit 1; }
-          "$sdkmanager" "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006"
+          "$sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
       - run: npm ci --include=dev
       - name: Compile the standalone worker demo
         run: npm run apk:demo -- --extra-params "-PreactNativeArchitectures=arm64-v8a"
