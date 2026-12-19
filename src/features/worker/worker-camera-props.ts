@@ -14,5 +14,6 @@ export type WorkerEvidenceProps = WorkerCameraControls & {
   hasEvidence: boolean;
   required: boolean;
   readOnly?: boolean;
+  hint?: string;
   onChange: (uri: string | null) => void;
 };

@@ -29,8 +29,12 @@ import {
   type DraftValues,
   type WorkerAnswer,
 } from "./worker-offline-model";
-import { getWorkerPendingStore } from "./worker-pending";
-import { sendAndConfirmLiveAttempt } from "./worker-pending-store";
+import {
+  cleanupLivePhotos,
+  getWorkerPendingStore,
+  persistLivePhoto,
+} from "./worker-pending";
+import { prepareAndSubmitLiveAttempt } from "./worker-pending-store";
 
 function generateUuidV4(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -131,42 +135,25 @@ export function LiveWorkerCaptureForm({
           .filter((field) => field.type === "photo")
           .map((field) => field.id),
       );
-      const uploadedAnswers: WorkerAnswer[] = [];
-      for (const answer of preview) {
-        if (
-          photoFieldIds.has(answer.fieldId) &&
-          typeof answer.value === "string" &&
-          !answer.value.startsWith("orgs/")
-        ) {
-          const objectKey = await uploadLiveWorkerPhoto(
-            accessToken,
-            task.id,
-            answer.value,
-          );
-          uploadedAnswers.push({ fieldId: answer.fieldId, value: objectKey });
-        } else {
-          uploadedAnswers.push(answer);
-        }
-      }
-      setPreview(uploadedAnswers);
-
-      const store = getWorkerPendingStore();
-      const scope = { organizationId, workerId };
-      const attempt: AttemptPayload = {
-        taskId: task.id,
-        templateVersionId: task.templateVersionId,
-        clientAttemptId: attemptId,
-        answers: uploadedAnswers,
-      };
-      // Lock editing once persisted so retries always reuse the saved attempt ID.
-      store.save(scope, attempt);
-      setHasSavedPending(true);
-
-      const confirmed = await sendAndConfirmLiveAttempt({
-        store,
-        scope,
-        attempt,
+      const confirmed = await prepareAndSubmitLiveAttempt({
+        store: getWorkerPendingStore(),
+        scope: { organizationId, workerId },
+        attempt: {
+          taskId: task.id,
+          templateVersionId: task.templateVersionId,
+          clientAttemptId: attemptId,
+          answers: preview,
+        },
+        photoFieldIds,
+        persistPhoto: persistLivePhoto,
+        uploadPhoto: (localUri) =>
+          uploadLiveWorkerPhoto(accessToken, task.id, localUri),
         send: (payload) => submitLiveWorkerAttempt(accessToken, payload),
+        onProgress: (updated) => {
+          setPreview(updated.answers);
+          setHasSavedPending(true);
+        },
+        cleanupPhotos: cleanupLivePhotos,
       });
       setHasSavedPending(false);
       setReceipt(confirmed);
@@ -295,6 +282,7 @@ export function LiveWorkerCaptureForm({
                         required={field.required}
                         readOnly={false}
                         disabled={disabled}
+                        hint="Captured photos stay on this device when submitted until upload finishes."
                         onChange={(nextUri) =>
                           updateAnswer(field.id, nextUri ?? "")
                         }
