@@ -5,6 +5,7 @@
   "dependencies": {
     "@expo/ui": "~58.0.29",
     "expo": "~58.0.26",
+    "expo-application": "~58.1.2",
     "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.13",
     "expo-crypto": "~58.0.8",
@@ -33,20 +34,25 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@react-native-community/cli": "20.2.0",
+    "@react-native-community/cli-platform-android": "20.2.0",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start",
+    "start": "expo start --dev-client",
     "reset-project": "node ./scripts/reset-project.js",
-    "android": "expo run:android",
+    "android": "react-native run-android --no-packager",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
     "check": "tsc --noEmit",
-    "test:worker": "node --test test/worker-submit-session.test.mjs test/worker-offline.test.mjs test/worker-pending.test.mjs test/worker-media.test.mjs test/worker-demo-session.test.mjs"
+    "test:worker": "node --test test/worker-submit-session.test.mjs test/worker-offline.test.mjs test/worker-pending.test.mjs test/worker-media.test.mjs test/worker-demo-session.test.mjs",
+    "android:demo": "react-native run-android --mode demo --appIdSuffix demo --no-packager --active-arch-only",
+    "apk:demo": "react-native build-android --tasks assembleDemo",
+    "apk:release": "react-native build-android --tasks assembleRelease"
   },
   "private": true,
   "engines": {

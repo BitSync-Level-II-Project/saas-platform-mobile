@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { signInDemoWorker } from "../src/features/worker/demo-worker-session.ts";
+import { signInDemoWorker, workerApiUrl } from "../src/features/worker/demo-worker-session.ts";
 import {
   demoWorkerTasks,
   findAssignedDemoTask,
@@ -69,4 +69,23 @@ test("the same ownership check scopes list and lookup against foreign and missin
 test("workers without assignments receive an empty list", () => {
   assert.deepEqual(listAssignedDemoTasks("worker-with-no-tasks"), []);
   assert.deepEqual(listAssignedDemoTasks(kavindu.workerId, []), []);
+});
+
+
+test("only the exact internal Android ID enables offline login in a release-style bundle", () => {
+  const internal = { development: false, applicationId: "com.anonymous.saasplatformmobile.demo" };
+  assert.deepEqual(signInDemoWorker(email, password, internal), kavindu);
+  assert.equal(signInDemoWorker(email, "wrong", internal), null);
+  for (const applicationId of [null, "com.anonymous.saasplatformmobile", "unrelated.demo"]) {
+    assert.equal(signInDemoWorker(email, password, { ...internal, applicationId, workerMode: "demo" }), null);
+  }
+});
+
+test("the demo ignores local API settings while the regular worker keeps its API", () => {
+  const regular = "com.anonymous.saasplatformmobile";
+  const url = "https://worker.example.test";
+  assert.equal(workerApiUrl(regular + ".demo", url), null);
+  assert.equal(workerApiUrl(regular, " "), null);
+  assert.equal(workerApiUrl(regular, url + "/"), url + "/api/v1");
+  assert.equal(workerApiUrl(regular, url + "/api/v1/"), url + "/api/v1");
 });
