@@ -15,8 +15,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { BottomTabInset } from "@/constants/theme";
 import { WorkerBarcodeField } from "./WorkerBarcodeField";
+import { WorkerEvidenceField } from "./WorkerEvidenceField";
+import { WorkerEvidencePreview } from "./WorkerEvidencePreview";
 import {
   submitLiveWorkerAttempt,
+  uploadLiveWorkerPhoto,
   type LiveSubmissionReceipt,
   type LiveWorkerTaskDetail,
 } from "./worker-live-api";
@@ -26,8 +29,12 @@ import {
   type DraftValues,
   type WorkerAnswer,
 } from "./worker-offline-model";
-import { getWorkerPendingStore } from "./worker-pending";
-import { sendAndConfirmLiveAttempt } from "./worker-pending-store";
+import {
+  cleanupLivePhotos,
+  getWorkerPendingStore,
+  persistLivePhoto,
+} from "./worker-pending";
+import { prepareAndSubmitLiveAttempt } from "./worker-pending-store";
 
 function generateUuidV4(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -108,11 +115,6 @@ export function LiveWorkerCaptureForm({
 
   function handleReview() {
     const result = validateWorkerDraft(task.form.fields, draft);
-    if (task.evidencePolicy === "required") {
-      result.errors.push(
-        "This template requires a photo, which is not enabled in this live demo.",
-      );
-    }
     setErrors(result.errors);
     if (result.errors.length === 0) {
       Keyboard.dismiss();
@@ -128,27 +130,44 @@ export function LiveWorkerCaptureForm({
     setErrors([]);
 
     try {
-      const store = getWorkerPendingStore();
-      const scope = { organizationId, workerId };
-      const attempt: AttemptPayload = {
-        taskId: task.id,
-        templateVersionId: task.templateVersionId,
-        clientAttemptId: attemptId,
-        answers: preview,
-      };
-      // Lock editing once persisted so retries always reuse the saved attempt ID.
-      store.save(scope, attempt);
-      setHasSavedPending(true);
-
-      const confirmed = await sendAndConfirmLiveAttempt({
-        store,
-        scope,
-        attempt,
+      const photoFieldIds = new Set(
+        task.form.fields
+          .filter((field) => field.type === "photo")
+          .map((field) => field.id),
+      );
+      const confirmed = await prepareAndSubmitLiveAttempt({
+        store: getWorkerPendingStore(),
+        scope: { organizationId, workerId },
+        attempt: {
+          taskId: task.id,
+          templateVersionId: task.templateVersionId,
+          clientAttemptId: attemptId,
+          answers: preview,
+        },
+        photoFieldIds,
+        persistPhoto: persistLivePhoto,
+        uploadPhoto: (localUri) =>
+          uploadLiveWorkerPhoto(accessToken, task.id, localUri),
         send: (payload) => submitLiveWorkerAttempt(accessToken, payload),
+        onProgress: (updated) => {
+          setPreview(updated.answers);
+          setHasSavedPending(true);
+        },
+        cleanupPhotos: cleanupLivePhotos,
       });
       setHasSavedPending(false);
       setReceipt(confirmed);
     } catch (error) {
+      const latestPending = readInitialPending(
+        organizationId,
+        workerId,
+        task.id,
+        task.templateVersionId,
+      );
+      if (latestPending) {
+        setPreview(latestPending.answers);
+        setHasSavedPending(true);
+      }
       setErrors([
         error instanceof Error
           ? error.message
@@ -266,6 +285,25 @@ export function LiveWorkerCaptureForm({
                           </Pressable>
                         ))}
                       </View>
+                    ) : field.type === "photo" ? (
+                      <WorkerEvidenceField
+                        uri={typeof value === "string" && value ? value : null}
+                        hasEvidence={typeof value === "string" && value.length > 0}
+                        required={field.required}
+                        readOnly={false}
+                        disabled={disabled}
+                        hint="Captured photos stay on this device when submitted until upload finishes."
+                        onChange={(nextUri) =>
+                          updateAnswer(field.id, nextUri ?? "")
+                        }
+                        cameraEnabled={cameraOwner === field.id}
+                        onCameraOpen={() => {
+                          if (disabled) return false;
+                          setCameraOwner(field.id);
+                          return true;
+                        }}
+                        onCameraClose={() => setCameraOwner(null)}
+                      />
                     ) : field.type === "barcode" ? (
                       <WorkerBarcodeField
                         label={field.label}
@@ -331,21 +369,38 @@ export function LiveWorkerCaptureForm({
               {preview.length === 0 && (
                 <Text style={styles.muted}>No answers entered.</Text>
               )}
-              {preview.map((answer) => (
-                <View key={answer.fieldId} style={styles.field}>
-                  <Text style={styles.muted}>
-                    {task.form.fields.find((f) => f.id === answer.fieldId)
-                      ?.label ?? answer.fieldId}
-                  </Text>
-                  <Text selectable style={styles.label}>
-                    {typeof answer.value === "boolean"
-                      ? answer.value
-                        ? "Yes"
-                        : "No"
-                      : String(answer.value)}
-                  </Text>
-                </View>
-              ))}
+              {preview.map((answer) => {
+                const field = task.form.fields.find(
+                  (f) => f.id === answer.fieldId,
+                );
+                const isPhoto = field?.type === "photo";
+                const photoValue =
+                  isPhoto && typeof answer.value === "string"
+                    ? answer.value
+                    : null;
+                return (
+                  <View key={answer.fieldId} style={styles.field}>
+                    <Text style={styles.muted}>
+                      {field?.label ?? answer.fieldId}
+                    </Text>
+                    {photoValue ? (
+                      photoValue.startsWith("orgs/") ? (
+                        <Text style={styles.label}>Photo uploaded to S3</Text>
+                      ) : (
+                        <WorkerEvidencePreview uri={photoValue} hasEvidence />
+                      )
+                    ) : (
+                      <Text selectable style={styles.label}>
+                        {typeof answer.value === "boolean"
+                          ? answer.value
+                            ? "Yes"
+                            : "No"
+                          : String(answer.value)}
+                      </Text>
+                    )}
+                  </View>
+                );
+              })}
 
               <Pressable
                 accessibilityRole="button"
