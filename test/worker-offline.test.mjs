@@ -572,14 +572,29 @@ test("task detail rejects a different task or form version", async () => {
   await assert.rejects(() => wrongForm.detail(apiTask.id), /pinned version/);
 });
 
-test("task detail rejects an unsupported form field", async () => {
-  const api = createWorkerTaskApi(async () => ({
+test("task detail accepts photo fields and rejects unsupported form fields", async () => {
+  const withPhoto = createWorkerTaskApi(async () => ({
     ...apiTask,
     form: {
       ...apiTask.form,
       fields: [{ id: "photo", label: "Photo", type: "photo", required: true }],
     },
   }));
+  const detail = await withPhoto.detail(apiTask.id);
+  assert.equal(detail.form.fields[0].type, "photo");
 
-  await assert.rejects(() => api.detail(apiTask.id), /cannot display yet/);
+  const withLocation = createWorkerTaskApi(async () => ({
+    ...apiTask,
+    form: {
+      ...apiTask.form,
+      fields: [
+        { id: "loc", label: "Location", type: "location", required: true },
+      ],
+    },
+  }));
+
+  await assert.rejects(
+    () => withLocation.detail(apiTask.id),
+    /cannot display yet/,
+  );
 });

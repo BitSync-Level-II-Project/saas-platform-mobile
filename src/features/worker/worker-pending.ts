@@ -24,6 +24,28 @@ const memoryPendingStore: PendingStore = {
     memoryRows.set(k, body);
     return body;
   },
+  updateAnswer(scope, task, version, clientAttemptId, fieldId, value) {
+    const k = makeKey(scope, task, version);
+    const raw = memoryRows.get(k);
+    if (!raw) throw new Error("Missing pending attempt");
+    const existing = snapshotAttempt(JSON.parse(raw) as AttemptPayload);
+    if (existing.clientAttemptId !== clientAttemptId) {
+      throw new Error("Recover the existing pending attempt");
+    }
+    if (!existing.answers.some((answer) => answer.fieldId === fieldId)) {
+      throw new Error(`Missing answer for field ${fieldId}`);
+    }
+    const body = JSON.stringify(
+      snapshotAttempt({
+        ...existing,
+        answers: existing.answers.map((answer) =>
+          answer.fieldId === fieldId ? { ...answer, value } : answer,
+        ),
+      }),
+    );
+    memoryRows.set(k, body);
+    return body;
+  },
   remove(scope, task, version) {
     memoryRows.delete(makeKey(scope, task, version));
   },
@@ -32,3 +54,11 @@ const memoryPendingStore: PendingStore = {
 export function getWorkerPendingStore(): PendingStore {
   return memoryPendingStore;
 }
+
+export async function persistLivePhoto(uri: string): Promise<string> {
+  return uri;
+}
+
+export async function cleanupLivePhotos(
+  _uris: readonly string[],
+): Promise<void> {}

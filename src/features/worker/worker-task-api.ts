@@ -73,7 +73,8 @@ function readField(value: unknown): WorkerField {
     type !== "number" &&
     type !== "yes-no" &&
     type !== "barcode" &&
-    type !== "dropdown"
+    type !== "dropdown" &&
+    type !== "photo"
   ) {
     throw new Error(
       "This form contains a field the mobile app cannot display yet.",

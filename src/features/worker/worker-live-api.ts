@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 import type { WorkerField } from "./demo-worker-task";
 import {
   readWorkerLiveReceipt,
@@ -203,6 +205,63 @@ export async function fetchLiveWorkerTaskDetail(
       fields: detail.form.fields,
     },
   };
+}
+
+export async function uploadLiveWorkerPhoto(
+  accessToken: string,
+  taskId: string,
+  localUri: string,
+): Promise<string> {
+  const presign = (await fetchJson("/media/presign", {
+    method: "POST",
+    token: accessToken,
+    body: { taskId, contentType: "image/jpeg" },
+  })) as { uploadUrl?: unknown; objectKey?: unknown };
+
+  if (
+    typeof presign?.uploadUrl !== "string" ||
+    typeof presign?.objectKey !== "string" ||
+    !presign.uploadUrl ||
+    !presign.objectKey
+  ) {
+    throw new Error("Invalid photo upload URL response.");
+  }
+
+  if (Platform.OS !== "web") {
+    const { File, UploadTask, UploadType } = await import("expo-file-system");
+    const file = new File(localUri);
+    if (!file.exists) {
+      throw new Error("Photo file could not be read. Please retake the photo.");
+    }
+    const uploadTask = new UploadTask(file, presign.uploadUrl, {
+      httpMethod: "PUT",
+      uploadType: UploadType.BINARY_CONTENT,
+      headers: { "Content-Type": "image/jpeg" },
+    });
+    const result = await uploadTask.uploadAsync();
+    if (result.status < 200 || result.status >= 300) {
+      throw new Error(`Photo upload to S3 failed (HTTP ${result.status}).`);
+    }
+    return presign.objectKey;
+  }
+
+  const fileResponse = await fetch(localUri);
+  if (!fileResponse.ok) {
+    throw new Error("Photo file could not be read. Please retake the photo.");
+  }
+  const blob = await fileResponse.blob();
+
+  const uploadResponse = await fetch(presign.uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "image/jpeg" },
+    body: blob,
+  });
+
+  if (!uploadResponse.ok) {
+    throw new Error(`Photo upload to S3 failed (HTTP ${uploadResponse.status}).`);
+  }
+
+  return presign.objectKey;
 }
 
 export async function submitLiveWorkerAttempt(

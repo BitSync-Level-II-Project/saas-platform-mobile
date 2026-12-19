@@ -8,7 +8,7 @@ import { WorkerEvidencePreview } from "./WorkerEvidencePreview";
 import type { WorkerEvidenceProps } from "./worker-camera-props";
 
 export function WorkerEvidenceField({ uri, hasEvidence, required, readOnly, disabled,
-  cameraEnabled = true, onChange, onCameraOpen, onCameraClose }: WorkerEvidenceProps) {
+  hint, cameraEnabled = true, onChange, onCameraOpen, onCameraClose }: WorkerEvidenceProps) {
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
   const [open, setOpen] = useState(false);
   // CameraView.isAvailableAsync is web-only in the installed SDK. On native,
@@ -32,7 +32,7 @@ export function WorkerEvidenceField({ uri, hasEvidence, required, readOnly, disa
               <Text style={styles.label}>Remove photo</Text>
             </Pressable>
           )}
-          <Text style={styles.hint}>Photo changes are kept only after Save draft or Simulate submission. Unsaved changes are not kept across restart.</Text>
+          <Text style={styles.hint}>{hint ?? "Photo changes are kept only after Save draft or Simulate submission. Unsaved changes are not kept across restart."}</Text>
         </>
       )}
       {open && cameraEnabled && !readOnly && (
