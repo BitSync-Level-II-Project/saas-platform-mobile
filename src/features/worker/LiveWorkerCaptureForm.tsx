@@ -158,6 +158,16 @@ export function LiveWorkerCaptureForm({
       setHasSavedPending(false);
       setReceipt(confirmed);
     } catch (error) {
+      const latestPending = readInitialPending(
+        organizationId,
+        workerId,
+        task.id,
+        task.templateVersionId,
+      );
+      if (latestPending) {
+        setPreview(latestPending.answers);
+        setHasSavedPending(true);
+      }
       setErrors([
         error instanceof Error
           ? error.message

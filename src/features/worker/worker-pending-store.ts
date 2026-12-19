@@ -121,11 +121,27 @@ function isUnuploadedPhoto(
   );
 }
 
-/**
- * Copies captured photos to durable storage and saves the attempt in SQLite
- * before any S3 upload starts, persisting each uploaded S3 object key as it finishes.
- */
-export async function prepareAndSubmitLiveAttempt(params: {
+type InFlightSubmission = {
+  clientAttemptId: string;
+  promise: Promise<WorkerLiveReceipt>;
+};
+
+const inFlightSubmissions = new Map<string, InFlightSubmission>();
+
+function submissionLockKey(
+  scope: PendingScope,
+  taskId: string,
+  templateVersionId: string,
+) {
+  return JSON.stringify([
+    scope.organizationId,
+    scope.workerId,
+    taskId,
+    templateVersionId,
+  ]);
+}
+
+async function runPrepareAndSubmitLiveAttempt(params: {
   store: Pick<PendingStore, "read" | "save" | "updateAnswer" | "remove">;
   scope: PendingScope;
   attempt: AttemptPayload;
@@ -202,4 +218,38 @@ export async function prepareAndSubmitLiveAttempt(params: {
     attempt: workingAttempt,
     send: params.send,
   });
+}
+
+/**
+ * Copies captured photos to durable storage and saves the attempt in SQLite
+ * before any S3 upload starts, persisting each uploaded S3 object key as it finishes.
+ * Coalesces overlapping submissions for the same attempt to avoid duplicate S3 uploads.
+ */
+export function prepareAndSubmitLiveAttempt(
+  params: Parameters<typeof runPrepareAndSubmitLiveAttempt>[0],
+): Promise<WorkerLiveReceipt> {
+  const lockKey = submissionLockKey(
+    params.scope,
+    params.attempt.taskId,
+    params.attempt.templateVersionId,
+  );
+  const existing = inFlightSubmissions.get(lockKey);
+  if (existing) {
+    if (existing.clientAttemptId !== params.attempt.clientAttemptId) {
+      return Promise.reject(new Error("Recover the existing pending attempt"));
+    }
+    return existing.promise;
+  }
+
+  const promise = runPrepareAndSubmitLiveAttempt(params).finally(() => {
+    const current = inFlightSubmissions.get(lockKey);
+    if (current?.promise === promise) {
+      inFlightSubmissions.delete(lockKey);
+    }
+  });
+  inFlightSubmissions.set(lockKey, {
+    clientAttemptId: params.attempt.clientAttemptId,
+    promise,
+  });
+  return promise;
 }
