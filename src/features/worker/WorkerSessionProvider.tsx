@@ -1,9 +1,14 @@
+import { applicationId } from "expo-application";
 import { createContext, useContext, useState, type ReactNode } from "react";
 
 import { isWorkerDemoEnabled, signInDemoWorker } from "./demo-worker-session";
 import { getLiveApiBaseUrl, loginLiveWorker } from "./worker-live-api";
 
-const mode = { development: __DEV__, workerMode: process.env.EXPO_PUBLIC_WORKER_MODE };
+const mode = {
+  applicationId,
+  development: __DEV__,
+  workerMode: process.env.EXPO_PUBLIC_WORKER_MODE,
+};
 
 export type ActiveWorkerSession = Readonly<{
   workerId: string;

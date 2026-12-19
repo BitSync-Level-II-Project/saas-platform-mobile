@@ -1,0 +1,22 @@
+// Ninja bundled with the Android SDK can miss long paths in generated Prefab files.
+if (System.getProperty("os.name").startsWith("Windows")) {
+    def checkout = Integer.toHexString(rootDir.absolutePath.hashCode())
+    subprojects { module ->
+        ["com.android.application", "com.android.library"].each { pluginId ->
+            module.pluginManager.withPlugin(pluginId) {
+                module.androidComponents.finalizeDsl { android ->
+                    def cmake = android.externalNativeBuild.cmake
+                    // React Native supplies the app's CMakeLists.txt in a later finalizeDsl callback.
+                    def isApp = pluginId == "com.android.application"
+                    if (isApp || cmake.path != null) {
+                        cmake.buildStagingDirectory = new File(gradle.gradleUserHomeDir, "cxx/${checkout}/${module.name}")
+                        // Hash long source paths before Ninja creates object and dependency files.
+                        // App codegen needs space for the target directory, hash and full source filename.
+                        def maxPath = isApp ? 250 : 240
+                        android.defaultConfig.externalNativeBuild.cmake.arguments.add("-DCMAKE_OBJECT_PATH_MAX=" + maxPath)
+                    }
+                }
+            }
+        }
+    }
+}

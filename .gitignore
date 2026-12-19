@@ -41,9 +41,9 @@ yarn-error.*
 
 example
 
-# generated native folders
+# iOS is generated. Android source and Gradle wrapper are versioned.
 /ios
-/android
+/android/app/debug.keystore
 
 .vscode/
 .claude/ 

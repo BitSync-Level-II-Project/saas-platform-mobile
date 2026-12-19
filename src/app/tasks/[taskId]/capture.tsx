@@ -22,6 +22,7 @@ export default function TaskCaptureRoute() {
     if (!id) return <TaskUnavailable />;
     return (
       <LiveCaptureLoader
+        key={JSON.stringify([session.organizationId, session.workerId, id])}
         taskId={id}
         accessToken={session.accessToken}
         organizationId={session.organizationId}
@@ -61,8 +62,6 @@ function LiveCaptureLoader({
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setError(null);
 
     fetchLiveWorkerTaskDetail(accessToken, taskId, controller.signal)
       .then((detail) => {
