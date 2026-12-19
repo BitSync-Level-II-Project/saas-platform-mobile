@@ -349,3 +349,116 @@ test("live capture form passes non-demo photo hint", () => {
   assert.match(source, /<WorkerEvidenceField[\s\S]*hint=/);
   assert.doesNotMatch(source, /Save draft|Simulate submission/);
 });
+
+test("shared per-attempt lock prevents duplicate S3 uploads across overlapping retries", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "worker-pending-lock-"));
+  const path = join(dir, "worker.db");
+  const db = new DatabaseSync(path);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const store = openSqliteStore(db);
+  const scope = { organizationId: "org-a", workerId: "worker-a" };
+  const attempt = {
+    taskId: "11111111-1111-4111-8111-111111111111",
+    templateVersionId: "22222222-2222-4222-8222-222222222222",
+    clientAttemptId: "33333333-3333-4333-8333-333333333333",
+    answers: [{ fieldId: "photo-1", value: "file:///tmp/cam-1.jpg" }],
+  };
+  const photoFieldIds = new Set(["photo-1"]);
+
+  let releaseFirstUpload;
+  let uploadStarted;
+  const uploadStartedPromise = new Promise((resolve) => {
+    uploadStarted = resolve;
+  });
+  let uploadCount = 0;
+  let sendCount = 0;
+
+  const firstRun = prepareAndSubmitLiveAttempt({
+    store,
+    scope,
+    attempt,
+    photoFieldIds,
+    persistPhoto: async () => "file:///durable/live-1.jpg",
+    uploadPhoto: async () => {
+      uploadCount += 1;
+      uploadStarted();
+      return new Promise((resolve) => {
+        releaseFirstUpload = () => resolve(`orgs/org-a/photo-${uploadCount}.jpg`);
+      });
+    },
+    send: async (payload) => {
+      sendCount += 1;
+      return {
+        submissionId: "44444444-4444-4444-8444-444444444444",
+        attemptId: "55555555-5555-4555-8555-555555555555",
+        clientAttemptId: payload.clientAttemptId,
+        taskId: payload.taskId,
+        templateVersionId: payload.templateVersionId,
+        taskStatus: "IN_REVIEW",
+      };
+    },
+  });
+
+  await uploadStartedPromise;
+
+  const pendingAfterSave = JSON.parse(
+    store.read(scope, attempt.taskId, attempt.templateVersionId),
+  );
+
+  // Overlapping retry with a mismatched clientAttemptId is rejected cleanly.
+  await assert.rejects(
+    () =>
+      prepareAndSubmitLiveAttempt({
+        store,
+        scope,
+        attempt: {
+          ...pendingAfterSave,
+          clientAttemptId: "99999999-9999-4999-8999-999999999999",
+        },
+        photoFieldIds,
+        uploadPhoto: async () => {
+          uploadCount += 1;
+          return "orgs/org-a/should-not-upload.jpg";
+        },
+        send: async () => {
+          sendCount += 1;
+          return {};
+        },
+      }),
+    /existing pending attempt/,
+  );
+
+  // Overlapping retry after reopening the task shares the in-flight attempt without re-uploading.
+  const overlappingRetry = prepareAndSubmitLiveAttempt({
+    store,
+    scope,
+    attempt: pendingAfterSave,
+    photoFieldIds,
+    uploadPhoto: async () => {
+      uploadCount += 1;
+      return "orgs/org-a/duplicate-key.jpg";
+    },
+    send: async () => {
+      sendCount += 1;
+      return {};
+    },
+  });
+
+  releaseFirstUpload();
+  const [firstReceipt, retryReceipt] = await Promise.all([
+    firstRun,
+    overlappingRetry,
+  ]);
+
+  assert.equal(uploadCount, 1);
+  assert.equal(sendCount, 1);
+  assert.deepEqual(retryReceipt, firstReceipt);
+  assert.equal(
+    store.read(scope, attempt.taskId, attempt.templateVersionId),
+    null,
+  );
+});
