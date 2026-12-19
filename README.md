@@ -49,6 +49,29 @@ Both APKs are for internal testing and use Android's local debug signing key. Ke
 
 Android native files are tracked. The Expo config plugin in `plugins/withWorkerAndroid.js` generates the demo build type and label. Run `npx expo prebuild --platform android --no-install` only when updating native configuration in a clean working tree. Review generated changes. Keep signing keys and local SDK paths outside version control. iOS keeps the existing Expo workflow.
 
+## Live worker check on Android (SCRUM-100)
+
+Use only the team's test environment and synthetic answers. The test account maps to one worker. The regular app needs connectivity to sign in and load tasks. The offline demo remains a separate install.
+
+1. In the web repository on `chore/web-foundation`, set `$env:VITE_API_URL` to the shared HTTPS API base ending in `/api/v1`. Run `npm.cmd ci` and `npm.cmd run dev -- --port 5173 --strictPort`. Open http://localhost:5173.
+2. In **Templates**, create and publish a uniquely named test template with short text, number and yes/no fields. Select a site. Click **Assign**, choose an active site and location, set a future due date and check the test worker ID. Note the new task code. Site and location are assignment details. Skip location, date-time and photo form controls for this check.
+3. From the Android CLI branch in the mobile repository, run the following in one PowerShell terminal. Replace the example URL with the same test API base. Keep credentials, tokens and private keys out of the app configuration.
+
+```powershell
+npm.cmd ci
+$env:EXPO_PUBLIC_API_URL = "https://YOUR-API-HOST/api/v1"
+npm.cmd run apk:release
+# Continue only after BUILD SUCCESSFUL.
+adb devices
+adb install -r .\android\app\build\outputs\apk\release\app-release.apk
+```
+
+4. Open **SiteTrace Worker** and confirm **Live workspace**. Sign in with the test worker, refresh **My tasks**, and match the task code. Open **Start capture**, enter synthetic values, **Review answers**, and **Submit form** once. Record the submission and attempt IDs and check for **IN_REVIEW**.
+5. Refresh **Collected data** on the web and check one record with matching answers. Restart the app online, sign in and confirm the same task is still in review.
+6. For a separate retry check, use another new task. Disconnect after review, then submit. If the app shows a pending submission, reconnect and use **Retry submit**. After restart, sign in online and use **Retry pending submission** for the same task. Verify one server record. Pending storage starts when submitting. Unsaved edits, offline login, automatic sync and photo upload are outside this check.
+
+Record the mobile revision, device model, Android version, test task code and result in SCRUM-100. Redact credentials and tokens from evidence.
+
 ## Project layout
 
 | Path | Purpose |
